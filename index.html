@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Violín & Teoría Quest — Academia Interactiva</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">🎻</span>
+      <div>
+        <h1>Violín &amp; Teoría Quest</h1>
+        <p class="subtitle">Aprende jugando • Nivel Inicial • By Maick</p>
+      </div>
+    </div>
+
+    <div class="stats-bar" aria-label="Progreso del estudiante">
+      <div class="stat-pill" title="Aciertos totales">
+        <span class="stat-emoji">⭐</span>
+        <span id="score-value">0</span>
+        <span class="stat-label">Puntos</span>
+      </div>
+      <div class="stat-pill streak" title="Racha actual">
+        <span class="stat-emoji">🔥</span>
+        <span id="streak-value">0</span>
+        <span class="stat-label">Racha</span>
+      </div>
+      <div class="stat-pill level" title="Nivel actual">
+        <span class="stat-emoji">🏆</span>
+        <span id="level-value">1</span>
+        <span class="stat-label">Nivel</span>
+      </div>
+      <button id="sound-toggle" class="icon-btn" title="Activar o silenciar sonido" aria-label="Activar o silenciar sonido">🔊</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <nav class="module-nav" aria-label="Módulos de aprendizaje">
+      <button class="mod-btn active" data-module="1">
+        <span class="mod-num">1</span>
+        <span class="mod-info">
+          <strong>El Pentagrama</strong>
+          <small>Claves de Sol, Do y Fa</small>
+        </span>
+      </button>
+      <button class="mod-btn" data-module="2">
+        <span class="mod-num">2</span>
+        <span class="mod-info">
+          <strong>Figuras y Puntillo</strong>
+          <small>Duración y ritmo</small>
+        </span>
+      </button>
+      <button class="mod-btn" data-module="3">
+        <span class="mod-num">3</span>
+        <span class="mod-info">
+          <strong>Sostenidos y Bemoles</strong>
+          <small>Orden y armaduras</small>
+        </span>
+      </button>
+      <button class="mod-btn" data-module="4">
+        <span class="mod-num">4</span>
+        <span class="mod-info">
+          <strong>Escalas y Violín</strong>
+          <small>Cuerdas al aire y tonos</small>
+        </span>
+      </button>
+      <button class="mod-btn" data-module="5">
+        <span class="mod-num">5</span>
+        <span class="mod-info">
+          <strong>Gran Reto Final</strong>
+          <small>¡Prueba tus conocimientos!</small>
+        </span>
+      </button>
+    </nav>
+
+    <section id="stage" class="stage" aria-live="polite">
+      <!-- Contenido dinámico generado por app.js -->
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <footer class="footer">
+    <p>Hecho con ❤️ para tus clases de violín • <strong>By Maick</strong> • Haz clic en cualquier nota o figura para escucharla</p>
+  </footer>
+
+  <script src="audio.js"></script>
+  <script src="confetti.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
