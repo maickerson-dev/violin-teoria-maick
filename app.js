@@ -657,9 +657,18 @@ function saveRankingScore() {
   renderRanking();
 }
 
-function resetRanking() {
-  localStorage.removeItem('violin_ranking');
-  showToast('Ranking reiniciado 🧹');
+let teacherMode = false;
+
+function toggleTeacherMode() {
+  teacherMode = !teacherMode;
+  renderRanking();
+}
+
+function deleteRankingEntry(index) {
+  const list = getRanking();
+  list.splice(index, 1);
+  localStorage.setItem('violin_ranking', JSON.stringify(list));
+  showToast('Registro eliminado');
   renderRanking();
 }
 
@@ -672,7 +681,7 @@ function renderRanking() {
         <h2>🏆 Ranking de la Clase</h2>
         <p>Tu puntuación total actual es de <strong>${total} puntos</strong>. ¡Guarda tu nombre!</p>
       </div>
-      ${list.length > 0 ? `<button class="secondary-btn" onclick="resetRanking()">Reiniciar Ranking</button>` : ''}
+      <button class="teacher-toggle" onclick="toggleTeacherMode()" title="Opciones de profesor">⚙️</button>
     </div>
 
     <div class="card">
@@ -685,7 +694,10 @@ function renderRanking() {
           ${list.map((item, i) => `
             <li class="ranking-item">
               <span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} ${item.name}</span>
-              <span class="badge" style="font-size:0.95rem;">${item.score} pts</span>
+              <span>
+                <span class="badge" style="font-size:0.95rem;">${item.score} pts</span>
+                ${teacherMode ? `<button class="del-rank-btn" onclick="deleteRankingEntry(${i})" title="Eliminar">🗑️</button>` : ''}
+              </span>
             </li>
           `).join('')}
         </ul>
