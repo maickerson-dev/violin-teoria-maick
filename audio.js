@@ -95,14 +95,31 @@ const SoundEngine = (() => {
     osc.stop(now + 0.06);
   }
 
-  function playFigureWithPulse(freq, beats) {
+  function playFigureWithPulse(freq, beats, subdivisions = 1) {
     if (muted) return;
     const beatMs = 520;
-    const totalSec = (beats * beatMs) / 1000;
-    playNote(freq, Math.max(0.25, totalSec), 'triangle');
+    const loops = 4;
+
+    if (subdivisions > 1) {
+      // 4 pulsos, con 2 corcheas o 4 semicorcheas por pulso
+      const subMs = beatMs / subdivisions;
+      for (let b = 0; b < loops; b++) {
+        setTimeout(() => playClick(), b * beatMs);
+        for (let s = 0; s < subdivisions; s++) {
+          setTimeout(() => playNote(freq, (subMs / 1000) * 0.8, 'triangle'), b * beatMs + s * subMs);
+        }
+      }
+      return;
+    }
+
+    const oneLoopMs = beats * beatMs;
     const clicks = Math.max(1, Math.round(beats));
-    for (let i = 0; i < clicks; i++) {
-      setTimeout(() => playClick(), i * beatMs);
+    for (let l = 0; l < loops; l++) {
+      const offset = l * oneLoopMs;
+      setTimeout(() => playNote(freq, (oneLoopMs / 1000) * 0.92, 'triangle'), offset);
+      for (let i = 0; i < clicks; i++) {
+        setTimeout(() => playClick(), offset + i * beatMs);
+      }
     }
   }
 

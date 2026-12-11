@@ -70,6 +70,15 @@ function switchSubTab(tab) {
   renderModule();
 }
 
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function renderProgressHeader(modId) {
   const m = state.modules[modId];
   const pct = Math.round((m.idx / m.total) * 100);
@@ -250,6 +259,7 @@ function buildStaffSVG(clefKey, highlightPos = null, interactive = true) {
 }
 
 let m1Target = null;
+let lastM1Pos = null;
 
 function renderModule1() {
   const clef = CLEF_DATA[state.clef];
@@ -275,9 +285,10 @@ function renderModule1() {
   } else if (m.done) {
     bodyHtml = renderModuleCompleted(1, 'Módulo 1: El Pentagrama');
   } else {
-    const allNotes = [...clef.lines, ...clef.spaces];
+    const allNotes = [...clef.lines, ...clef.spaces].filter(n => n.pos !== lastM1Pos);
     m1Target = allNotes[Math.floor(Math.random() * allNotes.length)];
-    const options = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+    lastM1Pos = m1Target.pos;
+    const options = shuffleArray(['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si']);
     bodyHtml = `
       ${renderProgressHeader(1)}
       <div class="card">
@@ -310,11 +321,11 @@ function renderModule1() {
    MÓDULO 2: FIGURAS Y PUNTILLO (CON PULSO RÍTMICO)
    ========================================================= */
 const FIGURES = [
-  { name: 'Redonda', symbol: '𝅝', beats: '4 tiempos', beatsNum: 4, freq: 'C5' },
-  { name: 'Blanca', symbol: '𝅗𝅥', beats: '2 tiempos', beatsNum: 2, freq: 'E5' },
-  { name: 'Negra', symbol: '𝅘𝅥', beats: '1 tiempo', beatsNum: 1, freq: 'G5' },
-  { name: 'Corchea', symbol: '𝅘𝅥𝅮', beats: '½ tiempo', beatsNum: 0.5, freq: 'A5' },
-  { name: 'Semicorchea', symbol: '𝅘𝅥𝅯', beats: '¼ tiempo', beatsNum: 0.25, freq: 'C5' }
+  { name: 'Redonda', symbol: '𝅝', beats: '4 tiempos (x4)', beatsNum: 4, sub: 1, freq: 'C5' },
+  { name: 'Blanca', symbol: '𝅗𝅥', beats: '2 tiempos (x4)', beatsNum: 2, sub: 1, freq: 'E5' },
+  { name: 'Negra', symbol: '𝅘𝅥', beats: '1 tiempo (x4)', beatsNum: 1, sub: 1, freq: 'G5' },
+  { name: 'Corchea', symbol: '𝅘𝅥𝅮', beats: '2 por pulso (x4)', beatsNum: 1, sub: 2, freq: 'A5' },
+  { name: 'Semicorchea', symbol: '𝅘𝅥𝅯', beats: '4 por pulso (x4)', beatsNum: 1, sub: 4, freq: 'C5' }
 ];
 
 const M2_QUESTIONS = [
@@ -332,7 +343,7 @@ function renderModule2() {
     bodyHtml = `
       <div class="figures-grid" style="margin-bottom:20px;">
         ${FIGURES.map(f => `
-          <div class="figure-card" onclick="SoundEngine.playFigureWithPulse('${f.freq}', ${f.beatsNum}); showToast('${f.name}: ${f.beats}')">
+          <div class="figure-card" onclick="SoundEngine.playFigureWithPulse('${f.freq}', ${f.beatsNum}, ${f.sub}); showToast('${f.name}: ${f.beats}')">
             <div class="figure-symbol">${f.symbol}</div>
             <strong>${f.name}</strong>
             <div><span class="badge">${f.beats}</span></div>
@@ -358,7 +369,7 @@ function renderModule2() {
         <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
         <h3>${q.q}</h3>
         <div class="options-grid">
-          ${q.opts.map(o => `<button class="opt-btn" onclick="handleAnswer(2, '${o}' === '${q.ans}', this, renderModule2)">${o}</button>`).join('')}
+          ${shuffleArray(q.opts).map(o => `<button class="opt-btn" onclick="handleAnswer(2, '${o}' === '${q.ans}', this, renderModule2)">${o}</button>`).join('')}
         </div>
       </div>
     `;
@@ -423,7 +434,7 @@ function renderModule3() {
         <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
         <h3>${q.q}</h3>
         <div class="options-grid">
-          ${q.opts.map(o => `<button class="opt-btn" onclick="handleAnswer(3, '${o}' === '${q.ans}', this, renderModule3)">${o}</button>`).join('')}
+          ${shuffleArray(q.opts).map(o => `<button class="opt-btn" onclick="handleAnswer(3, '${o}' === '${q.ans}', this, renderModule3)">${o}</button>`).join('')}
         </div>
       </div>
     `;
@@ -613,7 +624,7 @@ function renderModule5() {
       <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
       <h3>${q.q}</h3>
       <div class="options-grid">
-        ${q.opts.map(o => `<button class="opt-btn" onclick="handleAnswer(5, '${o}' === '${q.ans}', this, renderModule5)">${o}</button>`).join('')}
+        ${shuffleArray(q.opts).map(o => `<button class="opt-btn" onclick="handleAnswer(5, '${o}' === '${q.ans}', this, renderModule5)">${o}</button>`).join('')}
       </div>
     </div>
   `;
@@ -646,6 +657,12 @@ function saveRankingScore() {
   renderRanking();
 }
 
+function resetRanking() {
+  localStorage.removeItem('violin_ranking');
+  showToast('Ranking reiniciado 🧹');
+  renderRanking();
+}
+
 function renderRanking() {
   const list = getRanking();
   const total = getTotalScore();
@@ -655,6 +672,7 @@ function renderRanking() {
         <h2>🏆 Ranking de la Clase</h2>
         <p>Tu puntuación total actual es de <strong>${total} puntos</strong>. ¡Guarda tu nombre!</p>
       </div>
+      ${list.length > 0 ? `<button class="secondary-btn" onclick="resetRanking()">Reiniciar Ranking</button>` : ''}
     </div>
 
     <div class="card">
