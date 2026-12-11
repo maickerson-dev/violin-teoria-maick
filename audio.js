@@ -79,5 +79,32 @@ const SoundEngine = (() => {
     });
   }
 
-  return { playNote, playSuccess, playError, playScale, setMuted, isMuted };
+  function playClick() {
+    if (muted) return;
+    const ac = getCtx();
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1100, now);
+    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
+  function playFigureWithPulse(freq, beats) {
+    if (muted) return;
+    const beatMs = 520;
+    const totalSec = (beats * beatMs) / 1000;
+    playNote(freq, Math.max(0.25, totalSec), 'triangle');
+    const clicks = Math.max(1, Math.round(beats));
+    for (let i = 0; i < clicks; i++) {
+      setTimeout(() => playClick(), i * beatMs);
+    }
+  }
+
+  return { playNote, playSuccess, playError, playScale, playFigureWithPulse, setMuted, isMuted };
 })();

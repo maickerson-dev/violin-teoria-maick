@@ -1,10 +1,16 @@
-// Estado global gamificado
+// Estado global gamificado con progreso honesto por módulo
 const state = {
-  score: 0,
   streak: 0,
-  level: 1,
   currentModule: 1,
-  clef: 'sol' // 'sol' | 'do' | 'fa'
+  subTab: 'theory', // 'theory' | 'practice'
+  clef: 'sol',
+  modules: {
+    1: { idx: 0, total: 5, points: 0, maxPoints: 100, attemptsLeft: 2, done: false },
+    2: { idx: 0, total: 4, points: 0, maxPoints: 80,  attemptsLeft: 2, done: false },
+    3: { idx: 0, total: 4, points: 0, maxPoints: 80,  attemptsLeft: 2, done: false },
+    4: { idx: 0, total: 5, points: 0, maxPoints: 100, attemptsLeft: 2, done: false },
+    5: { idx: 0, total: 6, points: 0, maxPoints: 120, attemptsLeft: 2, done: false }
+  }
 };
 
 const stage = document.getElementById('stage');
@@ -14,6 +20,10 @@ const levelEl = document.getElementById('level-value');
 const toastEl = document.getElementById('toast');
 const soundBtn = document.getElementById('sound-toggle');
 
+function getTotalScore() {
+  return Object.values(state.modules).reduce((sum, m) => sum + m.points, 0);
+}
+
 soundBtn.addEventListener('click', () => {
   const next = !SoundEngine.isMuted();
   SoundEngine.setMuted(next);
@@ -21,25 +31,20 @@ soundBtn.addEventListener('click', () => {
   showToast(next ? 'Sonido silenciado' : 'Sonido activado 🎵');
 });
 
-function addPoints(pts = 10) {
-  state.score += pts;
-  state.streak += 1;
-  state.level = Math.floor(state.score / 50) + 1;
-  updateStatsUI();
-  SoundEngine.playSuccess();
-  Confetti.burst(state.streak >= 3 ? 65 : 35);
-}
-
-function resetStreak() {
-  state.streak = 0;
-  updateStatsUI();
-  SoundEngine.playError();
-}
-
 function updateStatsUI() {
-  scoreEl.textContent = state.score;
+  const total = getTotalScore();
+  scoreEl.textContent = total;
   streakEl.textContent = state.streak;
-  levelEl.textContent = state.level;
+  levelEl.textContent = Math.floor(total / 80) + 1;
+
+  document.querySelectorAll('.mod-btn').forEach(btn => {
+    const id = Number(btn.dataset.module);
+    if (state.modules[id]?.done) {
+      btn.classList.add('done');
+      const numEl = btn.querySelector('.mod-num');
+      if (numEl) numEl.textContent = '✅';
+    }
+  });
 }
 
 let toastTimer = null;
@@ -50,15 +55,87 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
 }
 
-// Navegación entre módulos
 document.querySelectorAll('.mod-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.mod-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     state.currentModule = Number(btn.dataset.module);
+    state.subTab = 'theory';
     renderModule();
   });
 });
+
+function switchSubTab(tab) {
+  state.subTab = tab;
+  renderModule();
+}
+
+function renderProgressHeader(modId) {
+  const m = state.modules[modId];
+  const pct = Math.round((m.idx / m.total) * 100);
+  return `
+    <div class="progress-wrap">
+      <div class="progress-meta">
+        <span>Progreso: ${m.idx} de ${m.total} (${pct}%)</span>
+        <span>Puntos del módulo: ${m.points} / ${m.maxPoints}</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" style="width:${pct}%"></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderModuleCompleted(modId, title) {
+  const m = state.modules[modId];
+  return `
+    <div class="card" style="text-align:center; padding:34px 20px;">
+      <div style="font-size:3.5rem;">🎉</div>
+      <h3 style="font-size:1.5rem; margin:10px 0;">¡${title} completado!</h3>
+      <p style="font-size:1.1rem; margin-bottom:16px;">
+        Obtuviste <strong>${m.points} de ${m.maxPoints} puntos</strong> posibles.
+      </p>
+      <p style="color:var(--muted); font-size:0.9rem;">Puedes repasar la pestaña de Teoría o avanzar al siguiente módulo.</p>
+    </div>
+  `;
+}
+
+function handleAnswer(modId, isCorrect, btn, onAdvance) {
+  const m = state.modules[modId];
+  if (isCorrect) {
+    btn.classList.add('correct');
+    const earned = m.attemptsLeft === 2 ? 20 : 10;
+    m.points += earned;
+    state.streak += 1;
+    SoundEngine.playSuccess();
+    Confetti.burst(state.streak >= 3 ? 65 : 35);
+    showToast(`¡Correcto! +${earned} pts 🌟`);
+    m.idx += 1;
+    m.attemptsLeft = 2;
+    if (m.idx >= m.total) m.done = true;
+    updateStatsUI();
+    setTimeout(onAdvance, 1000);
+  } else {
+    btn.classList.add('wrong');
+    btn.disabled = true;
+    state.streak = 0;
+    m.attemptsLeft -= 1;
+    SoundEngine.playError();
+    updateStatsUI();
+    if (m.attemptsLeft <= 0) {
+      showToast('Sin más intentos en esta pregunta. Pasamos a la siguiente.');
+      m.idx += 1;
+      m.attemptsLeft = 2;
+      if (m.idx >= m.total) m.done = true;
+      updateStatsUI();
+      setTimeout(onAdvance, 1200);
+    } else {
+      showToast('¡Casi! Te queda 1 intento (vale 10 pts).');
+      const attEl = document.getElementById('attempts-pill');
+      if (attEl) attEl.textContent = `Intentos restantes: ${m.attemptsLeft}`;
+    }
+  }
+}
 
 function renderModule() {
   switch (state.currentModule) {
@@ -67,16 +144,16 @@ function renderModule() {
     case 3: renderModule3(); break;
     case 4: renderModule4(); break;
     case 5: renderModule5(); break;
+    case 6: renderRanking(); break;
   }
 }
 
 /* =========================================================
-   MÓDULO 1: EL PENTAGRAMA (SOL, DO, FA)
+   MÓDULO 1: EL PENTAGRAMA
    ========================================================= */
 const CLEF_DATA = {
   sol: {
-    name: 'Clave de Sol (2ª línea)',
-    symbol: '𝄞',
+    name: 'Clave de Sol (2ª línea)', symbol: '𝄞',
     desc: 'Se usa para el violín, la flauta y la mano derecha del piano. La 2ª línea siempre es Sol.',
     lines: [
       { pos: 0, note: 'Mi', freq: 'E4', label: '1ª línea: Mi' },
@@ -93,8 +170,7 @@ const CLEF_DATA = {
     ]
   },
   do: {
-    name: 'Clave de Do (3ª línea)',
-    symbol: '𝄡',
+    name: 'Clave de Do (3ª línea)', symbol: '𝄡',
     desc: 'Se usa principalmente para la viola. La 3ª línea central siempre es Do.',
     lines: [
       { pos: 0, note: 'Fa', freq: 'F3', label: '1ª línea: Fa' },
@@ -111,8 +187,7 @@ const CLEF_DATA = {
     ]
   },
   fa: {
-    name: 'Clave de Fa (4ª línea)',
-    symbol: '𝄢',
+    name: 'Clave de Fa (4ª línea)', symbol: '𝄢',
     desc: 'Se usa para el violonchelo, contrabajo y mano izquierda del piano. La 4ª línea siempre es Fa.',
     lines: [
       { pos: 0, note: 'Sol', freq: 'G2', label: '1ª línea: Sol' },
@@ -133,7 +208,6 @@ const CLEF_DATA = {
 function buildStaffSVG(clefKey, highlightPos = null, interactive = true) {
   const data = CLEF_DATA[clefKey];
   const allNotes = [...data.lines, ...data.spaces].sort((a, b) => a.pos - b.pos);
-  // y: pos 0 (1ra línea) = 130, cada paso = 12px hacia arriba
   const yForPos = pos => 130 - pos * 12;
 
   let linesSvg = '';
@@ -156,8 +230,7 @@ function buildStaffSVG(clefKey, highlightPos = null, interactive = true) {
     allNotes.forEach((n, idx) => {
       const x = 135 + idx * 45;
       const y = yForPos(n.pos);
-      const isLine = n.pos % 2 === 0;
-      const color = isLine ? '#6c4ab6' : '#ff7b54';
+      const color = n.pos % 2 === 0 ? '#6c4ab6' : '#ff7b54';
       notesSvg += `
         <g class="note-dot" onclick="SoundEngine.playNote('${n.freq}', 0.6); showToast('${n.label}')">
           <ellipse cx="${x}" cy="${y}" rx="11" ry="8" fill="${color}" />
@@ -176,156 +249,138 @@ function buildStaffSVG(clefKey, highlightPos = null, interactive = true) {
   `;
 }
 
-let m1QuizTarget = null;
+let m1Target = null;
 
 function renderModule1() {
   const clef = CLEF_DATA[state.clef];
-  const allNotes = [...clef.lines, ...clef.spaces];
-  m1QuizTarget = allNotes[Math.floor(Math.random() * allNotes.length)];
+  const m = state.modules[1];
 
-  const options = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+  let bodyHtml = '';
+  if (state.subTab === 'theory') {
+    bodyHtml = `
+      <div class="tabs">
+        <button class="tab-btn ${state.clef === 'sol' ? 'active' : ''}" onclick="state.clef='sol'; renderModule1()">𝄞 Clave de Sol</button>
+        <button class="tab-btn ${state.clef === 'do' ? 'active' : ''}" onclick="state.clef='do'; renderModule1()">𝄡 Clave de Do</button>
+        <button class="tab-btn ${state.clef === 'fa' ? 'active' : ''}" onclick="state.clef='fa'; renderModule1()">𝄢 Clave de Fa</button>
+      </div>
+      <div class="card">
+        <h3>${clef.name}</h3>
+        <p style="margin-bottom:12px;">${clef.desc}</p>
+        <div class="staff-box">${buildStaffSVG(state.clef, null, true)}</div>
+        <p style="margin-top:10px; font-size:0.88rem; color:var(--muted);">
+          🟣 Morado = <strong>Líneas</strong> (de abajo hacia arriba) &nbsp;|&nbsp; 🟠 Naranja = <strong>Espacios</strong>
+        </p>
+      </div>
+    `;
+  } else if (m.done) {
+    bodyHtml = renderModuleCompleted(1, 'Módulo 1: El Pentagrama');
+  } else {
+    const allNotes = [...clef.lines, ...clef.spaces];
+    m1Target = allNotes[Math.floor(Math.random() * allNotes.length)];
+    const options = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+    bodyHtml = `
+      ${renderProgressHeader(1)}
+      <div class="card">
+        <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
+        <h3>¿Qué nota es esta en ${clef.name}?</h3>
+        <div class="staff-box" style="margin-bottom:12px;">${buildStaffSVG(state.clef, m1Target.pos, false)}</div>
+        <div class="options-grid">
+          ${options.map(opt => `<button class="opt-btn" onclick="handleAnswer(1, '${opt}' === '${m1Target.note}', this, renderModule1)">${opt}</button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
 
   stage.innerHTML = `
     <div class="stage-header">
       <div>
         <h2>Módulo 1: El Pentagrama</h2>
-        <p>Explora las líneas y espacios en Clave de Sol, Do y Fa. ¡Haz clic en las notas para escucharlas!</p>
+        <p>Primero revisa la teoría y luego pon a prueba tu lectura.</p>
+      </div>
+      <div class="tabs" style="margin:0;">
+        <button class="tab-btn ${state.subTab === 'theory' ? 'active' : ''}" onclick="switchSubTab('theory')">📖 Teoría</button>
+        <button class="tab-btn ${state.subTab === 'practice' ? 'active' : ''}" onclick="switchSubTab('practice')">🎯 Práctica</button>
       </div>
     </div>
-
-    <div class="tabs">
-      <button class="tab-btn ${state.clef === 'sol' ? 'active' : ''}" onclick="state.clef='sol'; renderModule1()">𝄞 Clave de Sol</button>
-      <button class="tab-btn ${state.clef === 'do' ? 'active' : ''}" onclick="state.clef='do'; renderModule1()">𝄡 Clave de Do</button>
-      <button class="tab-btn ${state.clef === 'fa' ? 'active' : ''}" onclick="state.clef='fa'; renderModule1()">𝄢 Clave de Fa</button>
-    </div>
-
-    <div class="card">
-      <h3>${clef.name}</h3>
-      <p style="margin-bottom:12px;">${clef.desc}</p>
-      <div class="staff-box">
-        ${buildStaffSVG(state.clef, null, true)}
-      </div>
-      <p style="margin-top:10px; font-size:0.88rem; color:var(--muted);">
-        🟣 Morado = <strong>Líneas</strong> (de abajo hacia arriba) &nbsp;|&nbsp; 🟠 Naranja = <strong>Espacios</strong>
-      </p>
-    </div>
-
-    <div class="card">
-      <h3>🎯 Reto rápido: ¿Qué nota es esta?</h3>
-      <div class="staff-box" style="margin-bottom:12px;">
-        ${buildStaffSVG(state.clef, m1QuizTarget.pos, false)}
-      </div>
-      <div class="options-grid">
-        ${options.map(opt => `<button class="opt-btn" onclick="checkM1Answer('${opt}', this)">${opt}</button>`).join('')}
-      </div>
-    </div>
+    ${bodyHtml}
   `;
 }
 
-window.checkM1Answer = function(choice, btn) {
-  if (choice === m1QuizTarget.note) {
-    btn.classList.add('correct');
-    addPoints(10);
-    showToast(`¡Correcto! Era ${m1QuizTarget.label} 🎉`);
-    setTimeout(renderModule1, 1100);
-  } else {
-    btn.classList.add('wrong');
-    resetStreak();
-    showToast('Casi... ¡intenta de nuevo!');
-  }
-};
-
 /* =========================================================
-   MÓDULO 2: FIGURAS MUSICALES Y EL PUNTILLO
+   MÓDULO 2: FIGURAS Y PUNTILLO (CON PULSO RÍTMICO)
    ========================================================= */
 const FIGURES = [
-  { name: 'Redonda', symbol: '𝅝', beats: '4 tiempos', freq: 'C5', dur: 1.2 },
-  { name: 'Blanca', symbol: '𝅗𝅥', beats: '2 tiempos', freq: 'E5', dur: 0.7 },
-  { name: 'Negra', symbol: '𝅘𝅥', beats: '1 tiempo', freq: 'G5', dur: 0.38 },
-  { name: 'Corchea', symbol: '𝅘𝅥𝅮', beats: '½ tiempo', freq: 'A5', dur: 0.2 },
-  { name: 'Semicorchea', symbol: '𝅘𝅥𝅯', beats: '¼ tiempo', freq: 'C5', dur: 0.12 }
+  { name: 'Redonda', symbol: '𝅝', beats: '4 tiempos', beatsNum: 4, freq: 'C5' },
+  { name: 'Blanca', symbol: '𝅗𝅥', beats: '2 tiempos', beatsNum: 2, freq: 'E5' },
+  { name: 'Negra', symbol: '𝅘𝅥', beats: '1 tiempo', beatsNum: 1, freq: 'G5' },
+  { name: 'Corchea', symbol: '𝅘𝅥𝅮', beats: '½ tiempo', beatsNum: 0.5, freq: 'A5' },
+  { name: 'Semicorchea', symbol: '𝅘𝅥𝅯', beats: '¼ tiempo', beatsNum: 0.25, freq: 'C5' }
 ];
 
 const M2_QUESTIONS = [
-  {
-    q: '¿Qué hace un puntillo colocado a la derecha de una figura?',
-    opts: ['Suma la mitad de su valor', 'Duplica su duración', 'La hace sonar más fuerte', 'Le quita medio tiempo'],
-    ans: 'Suma la mitad de su valor'
-  },
-  {
-    q: 'Si una Blanca vale 2 tiempos, ¿cuánto vale una Blanca con puntillo (𝅗𝅥.)?',
-    opts: ['3 tiempos', '4 tiempos', '2.5 tiempos', '1.5 tiempos'],
-    ans: '3 tiempos'
-  },
-  {
-    q: 'Si una Negra vale 1 tiempo, ¿cuánto vale una Negra con puntillo (𝅘𝅥.)?',
-    opts: ['1.5 tiempos', '2 tiempos', '3 tiempos', '0.5 tiempos'],
-    ans: '1.5 tiempos'
-  },
-  {
-    q: '¿Cuántas corcheas caben en una negra?',
-    opts: ['2 corcheas', '4 corcheas', '3 corcheas', '1 corchea'],
-    ans: '2 corcheas'
-  }
+  { q: '¿Qué hace un puntillo colocado a la derecha de una figura?', opts: ['Suma la mitad de su valor', 'Duplica su duración', 'La hace sonar más fuerte', 'Le quita medio tiempo'], ans: 'Suma la mitad de su valor' },
+  { q: 'Si una Blanca vale 2 tiempos, ¿cuánto vale una Blanca con puntillo (𝅗𝅥.)?', opts: ['3 tiempos', '4 tiempos', '2.5 tiempos', '1.5 tiempos'], ans: '3 tiempos' },
+  { q: 'Si una Negra vale 1 tiempo, ¿cuánto vale una Negra con puntillo (𝅘𝅥.)?', opts: ['1.5 tiempos', '2 tiempos', '3 tiempos', '0.5 tiempos'], ans: '1.5 tiempos' },
+  { q: '¿Cuántas corcheas caben en una negra?', opts: ['2 corcheas', '4 corcheas', '3 corcheas', '1 corchea'], ans: '2 corcheas' }
 ];
 
-let m2Idx = 0;
-
 function renderModule2() {
-  const q = M2_QUESTIONS[m2Idx % M2_QUESTIONS.length];
+  const m = state.modules[2];
+  let bodyHtml = '';
+
+  if (state.subTab === 'theory') {
+    bodyHtml = `
+      <div class="figures-grid" style="margin-bottom:20px;">
+        ${FIGURES.map(f => `
+          <div class="figure-card" onclick="SoundEngine.playFigureWithPulse('${f.freq}', ${f.beatsNum}); showToast('${f.name}: ${f.beats}')">
+            <div class="figure-symbol">${f.symbol}</div>
+            <strong>${f.name}</strong>
+            <div><span class="badge">${f.beats}</span></div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="card">
+        <h3>✨ ¿Qué hace el Puntillo?</h3>
+        <p>El <strong>puntillo (.)</strong> a la derecha de una figura <strong>aumenta la mitad de su duración original</strong>.</p>
+        <ul style="margin:10px 0 0 20px; line-height:1.7;">
+          <li><strong>Blanca (2) + puntillo (1)</strong> = <strong>3 tiempos</strong></li>
+          <li><strong>Negra (1) + puntillo (½)</strong> = <strong>1.5 tiempos</strong></li>
+        </ul>
+      </div>
+    `;
+  } else if (m.done) {
+    bodyHtml = renderModuleCompleted(2, 'Módulo 2: Figuras y Puntillo');
+  } else {
+    const q = M2_QUESTIONS[m.idx];
+    bodyHtml = `
+      ${renderProgressHeader(2)}
+      <div class="card">
+        <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
+        <h3>${q.q}</h3>
+        <div class="options-grid">
+          ${q.opts.map(o => `<button class="opt-btn" onclick="handleAnswer(2, '${o}' === '${q.ans}', this, renderModule2)">${o}</button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
   stage.innerHTML = `
     <div class="stage-header">
       <div>
         <h2>Módulo 2: Figuras y el Puntillo</h2>
-        <p>Toca cada figura para escuchar su duración relativa en compás de 4/4.</p>
+        <p>Haz clic en cada figura para escuchar su duración con el pulso (click).</p>
+      </div>
+      <div class="tabs" style="margin:0;">
+        <button class="tab-btn ${state.subTab === 'theory' ? 'active' : ''}" onclick="switchSubTab('theory')">📖 Teoría</button>
+        <button class="tab-btn ${state.subTab === 'practice' ? 'active' : ''}" onclick="switchSubTab('practice')">🎯 Práctica</button>
       </div>
     </div>
-
-    <div class="figures-grid" style="margin-bottom:20px;">
-      ${FIGURES.map(f => `
-        <div class="figure-card" onclick="SoundEngine.playNote('${f.freq}', ${f.dur}); showToast('${f.name}: ${f.beats}')">
-          <div class="figure-symbol">${f.symbol}</div>
-          <strong>${f.name}</strong>
-          <div><span class="badge">${f.beats}</span></div>
-        </div>
-      `).join('')}
-    </div>
-
-    <div class="card">
-      <h3>✨ ¿Qué hace el Puntillo?</h3>
-      <p>El <strong>puntillo (.)</strong> a la derecha de una figura <strong>aumenta la mitad de su duración original</strong>.</p>
-      <ul style="margin:10px 0 0 20px; line-height:1.7;">
-        <li><strong>Blanca (2) + puntillo (1)</strong> = <strong>3 tiempos</strong></li>
-        <li><strong>Negra (1) + puntillo (½)</strong> = <strong>1.5 tiempos</strong></li>
-      </ul>
-    </div>
-
-    <div class="card">
-      <h3>🎯 Pregunta rítmica</h3>
-      <p style="font-weight:700; font-size:1.05rem;">${q.q}</p>
-      <div class="options-grid">
-        ${q.opts.map(o => `<button class="opt-btn" onclick="checkM2Answer('${o}', '${q.ans}', this)">${o}</button>`).join('')}
-      </div>
-    </div>
+    ${bodyHtml}
   `;
 }
 
-window.checkM2Answer = function(choice, ans, btn) {
-  if (choice === ans) {
-    btn.classList.add('correct');
-    addPoints(10);
-    showToast('¡Excelente ritmo! 🥁');
-    m2Idx++;
-    setTimeout(renderModule2, 1100);
-  } else {
-    btn.classList.add('wrong');
-    resetStreak();
-    showToast('¡Ups! Recuerda: el puntillo suma la mitad.');
-  }
-};
-
 /* =========================================================
-   MÓDULO 3: ORDEN DE SOSTENIDOS Y BEMOLES
+   MÓDULO 3: SOSTENIDOS Y BEMOLES
    ========================================================= */
 const SHARPS = ['Fa', 'Do', 'Sol', 'Re', 'La', 'Mi', 'Si'];
 const FLATS = ['Si', 'Mi', 'La', 'Re', 'Sol', 'Do', 'Fa'];
@@ -336,75 +391,68 @@ const M3_QUESTIONS = [
   { q: 'Si una armadura tiene 2 sostenidos (#), ¿cuáles son?', opts: ['Fa# y Do#', 'Si♭ y Mi♭', 'Sol# y Re#', 'Fa# y Sol#'], ans: 'Fa# y Do#' },
   { q: '¿Qué escala mayor tiene 1 sostenido (Fa#)?', opts: ['Sol Mayor', 'Re Mayor', 'Do Mayor', 'La Mayor'], ans: 'Sol Mayor' }
 ];
-let m3Idx = 0;
 
 function renderModule3() {
-  const q = M3_QUESTIONS[m3Idx % M3_QUESTIONS.length];
+  const m = state.modules[3];
+  let bodyHtml = '';
+
+  if (state.subTab === 'theory') {
+    bodyHtml = `
+      <div class="card">
+        <h3>♯ Orden de los Sostenidos</h3>
+        <p style="margin-bottom:10px;">Sube por quintas: <strong>Fa - Do - Sol - Re - La - Mi - Si</strong></p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${SHARPS.map((n, i) => `<span class="badge" style="font-size:1rem; padding:6px 12px;">${i + 1}. ${n}♯</span>`).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <h3>♭ Orden de los Bemoles</h3>
+        <p style="margin-bottom:10px;">Es exactamente al revés: <strong>Si - Mi - La - Re - Sol - Do - Fa</strong></p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${FLATS.map((n, i) => `<span class="badge" style="font-size:1rem; padding:6px 12px;">${i + 1}. ${n}♭</span>`).join('')}
+        </div>
+      </div>
+    `;
+  } else if (m.done) {
+    bodyHtml = renderModuleCompleted(3, 'Módulo 3: Sostenidos y Bemoles');
+  } else {
+    const q = M3_QUESTIONS[m.idx];
+    bodyHtml = `
+      ${renderProgressHeader(3)}
+      <div class="card">
+        <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
+        <h3>${q.q}</h3>
+        <div class="options-grid">
+          ${q.opts.map(o => `<button class="opt-btn" onclick="handleAnswer(3, '${o}' === '${q.ans}', this, renderModule3)">${o}</button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
   stage.innerHTML = `
     <div class="stage-header">
       <div>
         <h2>Módulo 3: Sostenidos y Bemoles</h2>
-        <p>Aprende el orden exacto de las alteraciones en las armaduras.</p>
+        <p>Aprende el orden exacto de las alteraciones y luego resuelve el reto.</p>
+      </div>
+      <div class="tabs" style="margin:0;">
+        <button class="tab-btn ${state.subTab === 'theory' ? 'active' : ''}" onclick="switchSubTab('theory')">📖 Teoría</button>
+        <button class="tab-btn ${state.subTab === 'practice' ? 'active' : ''}" onclick="switchSubTab('practice')">🎯 Práctica</button>
       </div>
     </div>
-
-    <div class="card">
-      <h3>♯ Orden de los Sostenidos</h3>
-      <p style="margin-bottom:10px;">Sube por quintas: <strong>Fa - Do - Sol - Re - La - Mi - Si</strong></p>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        ${SHARPS.map((n, i) => `<span class="badge" style="font-size:1rem; padding:6px 12px;">${i + 1}. ${n}♯</span>`).join('')}
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>♭ Orden de los Bemoles</h3>
-      <p style="margin-bottom:10px;">Es exactamente al revés: <strong>Si - Mi - La - Re - Sol - Do - Fa</strong></p>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        ${FLATS.map((n, i) => `<span class="badge" style="font-size:1rem; padding:6px 12px;">${i + 1}. ${n}♭</span>`).join('')}
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>🎯 Reto de armaduras</h3>
-      <p style="font-weight:700; font-size:1.05rem;">${q.q}</p>
-      <div class="options-grid">
-        ${q.opts.map(o => `<button class="opt-btn" onclick="checkM3Answer('${o}', '${q.ans}', this)">${o}</button>`).join('')}
-      </div>
-    </div>
+    ${bodyHtml}
   `;
 }
 
-window.checkM3Answer = function(choice, ans, btn) {
-  if (choice === ans) {
-    btn.classList.add('correct');
-    addPoints(15);
-    showToast('¡Brillante! 🌟');
-    m3Idx++;
-    setTimeout(renderModule3, 1100);
-  } else {
-    btn.classList.add('wrong');
-    resetStreak();
-    showToast('Revisa el orden arriba e intenta de nuevo.');
-  }
-};
-
 /* =========================================================
-   MÓDULO 4: ESCALAS, VIOLÍN Y CONCEPTOS EXTRA
+   MÓDULO 4: ESCALAS Y TASTIERA DEL VIOLÍN (1ª POSICIÓN)
    ========================================================= */
-const VIOLIN_STRINGS = [
-  { name: '4ª Cuerda: Sol (G3)', freq: 'G3', color: '#6c4ab6' },
-  { name: '3ª Cuerda: Re (D4)', freq: 'D4', color: '#1982c4' },
-  { name: '2ª Cuerda: La (A4)', freq: 'A4', color: '#2eb872' },
-  { name: '1ª Cuerda: Mi (E5)', freq: 'E5', color: '#ff7b54' }
-];
-
 const SCALES = {
   'Do Mayor': ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'],
   'Sol Mayor (1♯: Fa♯)': ['G4', 'A4', 'B4', 'C5', 'D5', 'E5', 'F#5', 'G5'],
   'Re Mayor (2♯: Fa♯, Do♯)': ['D4', 'E4', 'F#4', 'G4', 'A4', 'B4', 'C#5', 'D5']
 };
 
-// Mapa de primera posición en la tastiera del violín (dedo 0 al 4)
 const FINGERBOARD_POSITIONS = [
   { finger: '0 (Al aire)', notes: [
     { str: 'Sol', note: 'Sol', freq: 'G3' },
@@ -438,7 +486,6 @@ const FINGERBOARD_POSITIONS = [
   ]}
 ];
 
-let fbMode = 'explore'; // 'explore' | 'quiz'
 let fbTarget = null;
 
 function pickFbTarget() {
@@ -447,103 +494,88 @@ function pickFbTarget() {
   fbTarget = { ...cell, finger: row.finger };
 }
 
-function renderModule4() {
-  if (fbMode === 'quiz' && !fbTarget) pickFbTarget();
-  const quizOpts = ['Sol', 'La', 'Si', 'Do', 'Do♯', 'Re', 'Mi', 'Fa♯', 'Sol♯'];
-
-  stage.innerHTML = `
-    <div class="stage-header">
-      <div>
-        <h2>Módulo 4: Escalas y tu Violín</h2>
-        <p>Explora las cuerdas al aire, el mapa de la tastiera en 1ª posición y las escalas mayores.</p>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>🎻 Mapa de la Tastiera (1ª Posición)</h3>
-      <div class="tabs" style="margin-bottom:12px;">
-        <button class="tab-btn ${fbMode === 'explore' ? 'active' : ''}" onclick="fbMode='explore'; renderModule4()">🔍 Explorar y Escuchar</button>
-        <button class="tab-btn ${fbMode === 'quiz' ? 'active' : ''}" onclick="fbMode='quiz'; pickFbTarget(); renderModule4()">🎯 Adivinar Nota</button>
-      </div>
-
-      <div class="fingerboard-wrap">
-        <div class="fingerboard-grid">
-          <div></div>
-          <div class="fb-header">4ª Sol</div>
-          <div class="fb-header">3ª Re</div>
-          <div class="fb-header">2ª La</div>
-          <div class="fb-header">1ª Mi</div>
-          ${FINGERBOARD_POSITIONS.map(row => `
-            <div class="fb-finger-label">${row.finger}</div>
-            ${row.notes.map(n => {
-              const isTarget = fbMode === 'quiz' && fbTarget && fbTarget.str === n.str && fbTarget.finger === row.finger;
-              const label = fbMode === 'explore' ? n.note : (isTarget ? '❓' : '•');
-              return `<button class="fb-note-btn ${isTarget ? 'target' : ''}" onclick="onFingerboardClick('${n.note}', '${n.freq}', '${row.finger}', '${n.str}')">${label}</button>`;
-            }).join('')}
-          `).join('')}
-        </div>
-      </div>
-
-      ${fbMode === 'quiz' && fbTarget ? `
-        <div style="margin-top:14px;">
-          <p style="font-weight:700;">¿Qué nota está marcada con ❓ en la cuerda <strong>${fbTarget.str}</strong> (${fbTarget.finger})?</p>
-          <div class="options-grid">
-            ${quizOpts.map(o => `<button class="opt-btn" onclick="checkFbAnswer('${o}', this)">${o}</button>`).join('')}
-          </div>
-        </div>
-      ` : `<p style="margin-top:10px; font-size:0.88rem; color:var(--muted);">Toca cualquier posición en la tastiera para escuchar la nota.</p>`}
-    </div>
-
-    <div class="card">
-      <h3>🎼 Escalas Mayores (T - T - S - T - T - T - S)</h3>
-      <p style="margin-bottom:12px;">Haz clic en una escala para escuchar cómo suena:</p>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
-        ${Object.keys(SCALES).map(name => `
-          <button class="primary-btn" onclick="playScaleByName('${name}')">▶ ${name}</button>
+function renderFingerboardHTML(quizMode) {
+  return `
+    <div class="fingerboard-wrap">
+      <div class="fingerboard-grid">
+        <div></div>
+        <div class="fb-header">4ª Sol</div>
+        <div class="fb-header">3ª Re</div>
+        <div class="fb-header">2ª La</div>
+        <div class="fb-header">1ª Mi</div>
+        ${FINGERBOARD_POSITIONS.map(row => `
+          <div class="fb-finger-label">${row.finger}</div>
+          ${row.notes.map(n => {
+            const isTarget = quizMode && fbTarget && fbTarget.str === n.str && fbTarget.finger === row.finger;
+            const label = !quizMode ? n.note : (isTarget ? '❓' : '•');
+            return `<button class="fb-note-btn ${isTarget ? 'target' : ''}" onclick="SoundEngine.playNote('${n.freq}', 0.7); ${!quizMode ? `showToast('Cuerda ${n.str} • ${row.finger}: ${n.note}')` : ''}">${label}</button>`;
+          }).join('')}
         `).join('')}
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>💡 Conceptos extra para tu clase: Matices (Dinámicas)</h3>
-      <p>Indican con qué intensidad o volumen tocamos el violín:</p>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-        <span class="badge"><strong>pp</strong> (Pianissimo - muy suave)</span>
-        <span class="badge"><strong>p</strong> (Piano - suave)</span>
-        <span class="badge"><strong>mf</strong> (Mezzoforte - medio fuerte)</span>
-        <span class="badge"><strong>f</strong> (Forte - fuerte)</span>
-        <span class="badge"><strong>ff</strong> (Fortissimo - muy fuerte)</span>
       </div>
     </div>
   `;
 }
 
-window.onFingerboardClick = function(note, freq, finger, str) {
-  SoundEngine.playNote(freq, 0.75);
-  if (fbMode === 'explore') {
-    showToast(`Cuerda ${str} • ${finger}: ${note}`);
-  }
-};
+function renderModule4() {
+  const m = state.modules[4];
+  let bodyHtml = '';
 
-window.checkFbAnswer = function(choice, btn) {
-  if (choice === fbTarget.note) {
-    btn.classList.add('correct');
-    SoundEngine.playNote(fbTarget.freq, 0.7);
-    addPoints(15);
-    showToast(`¡Correcto! Es ${fbTarget.note} 🎉`);
-    pickFbTarget();
-    setTimeout(renderModule4, 1100);
+  if (state.subTab === 'theory') {
+    bodyHtml = `
+      <div class="card">
+        <h3>🎻 Mapa de la Tastiera (1ª Posición)</h3>
+        <p style="margin-bottom:10px;">Toca cualquier posición para escuchar la nota:</p>
+        ${renderFingerboardHTML(false)}
+      </div>
+      <div class="card">
+        <h3>🎼 Escalas Mayores (T - T - S - T - T - T - S)</h3>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+          ${Object.keys(SCALES).map(name => `<button class="primary-btn" onclick="SoundEngine.playScale(SCALES['${name}']); showToast('Escuchando ${name}')">▶ ${name}</button>`).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <h3>💡 Matices (Dinámicas)</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+          <span class="badge"><strong>pp</strong> (muy suave)</span>
+          <span class="badge"><strong>p</strong> (suave)</span>
+          <span class="badge"><strong>mf</strong> (medio fuerte)</span>
+          <span class="badge"><strong>f</strong> (fuerte)</span>
+          <span class="badge"><strong>ff</strong> (muy fuerte)</span>
+        </div>
+      </div>
+    `;
+  } else if (m.done) {
+    bodyHtml = renderModuleCompleted(4, 'Módulo 4: Tastiera y Escalas');
   } else {
-    btn.classList.add('wrong');
-    resetStreak();
-    showToast('¡Casi! Intenta otra nota.');
+    pickFbTarget();
+    const quizOpts = ['Sol', 'La', 'Si', 'Do', 'Do♯', 'Re', 'Mi', 'Fa♯', 'Sol♯'];
+    bodyHtml = `
+      ${renderProgressHeader(4)}
+      <div class="card">
+        <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
+        <h3>¿Qué nota está marcada con ❓ en la cuerda ${fbTarget.str} (${fbTarget.finger})?</h3>
+        ${renderFingerboardHTML(true)}
+        <div class="options-grid">
+          ${quizOpts.map(o => `<button class="opt-btn" onclick="handleAnswer(4, '${o}' === '${fbTarget.note}', this, renderModule4)">${o}</button>`).join('')}
+        </div>
+      </div>
+    `;
   }
-};
 
-window.playScaleByName = function(name) {
-  SoundEngine.playScale(SCALES[name]);
-  showToast(`Escuchando ${name} 🎶`);
-};
+  stage.innerHTML = `
+    <div class="stage-header">
+      <div>
+        <h2>Módulo 4: Escalas y Violín</h2>
+        <p>Explora la tastiera en 1ª posición y luego adivina las notas.</p>
+      </div>
+      <div class="tabs" style="margin:0;">
+        <button class="tab-btn ${state.subTab === 'theory' ? 'active' : ''}" onclick="switchSubTab('theory')">📖 Teoría</button>
+        <button class="tab-btn ${state.subTab === 'practice' ? 'active' : ''}" onclick="switchSubTab('practice')">🎯 Práctica</button>
+      </div>
+    </div>
+    ${bodyHtml}
+  `;
+}
 
 /* =========================================================
    MÓDULO 5: GRAN RETO FINAL
@@ -557,52 +589,93 @@ const FINAL_QUIZ = [
   { q: '¿Qué significa el matiz "p" (piano) en una partitura?', opts: ['Tocar suave', 'Tocar muy fuerte', 'Tocar rápido', 'Tocar lento'], ans: 'Tocar suave' }
 ];
 
-let m5Idx = 0;
-
 function renderModule5() {
-  if (m5Idx >= FINAL_QUIZ.length) {
-    Confetti.burst(90);
+  const m = state.modules[5];
+  if (m.done) {
+    Confetti.burst(80);
     stage.innerHTML = `
-      <div class="card" style="text-align:center; padding:40px 20px;">
-        <div style="font-size:4rem;">🏆</div>
-        <h2 style="font-family:'Fredoka', sans-serif; color:var(--primary); margin:10px 0;">¡Reto Completado!</h2>
-        <p style="font-size:1.1rem; margin-bottom:20px;">Tu puntuación total es de <strong>${state.score} puntos</strong> (Nivel ${state.level}).</p>
-        <button class="primary-btn" onclick="m5Idx=0; renderModule5()">Jugar otra vez</button>
-      </div>
+      <div class="stage-header"><div><h2>Módulo 5: Gran Reto Final</h2></div></div>
+      ${renderModuleCompleted(5, 'Gran Reto Final')}
     `;
     return;
   }
 
-  const q = FINAL_QUIZ[m5Idx];
+  const q = FINAL_QUIZ[m.idx];
   stage.innerHTML = `
     <div class="stage-header">
       <div>
         <h2>Módulo 5: Gran Reto Final</h2>
-        <p>Pregunta ${m5Idx + 1} de ${FINAL_QUIZ.length}</p>
+        <p>Demuestra todo lo aprendido. ¡Máximo 2 intentos por pregunta!</p>
       </div>
     </div>
-
+    ${renderProgressHeader(5)}
     <div class="card">
-      <h3 style="font-size:1.25rem;">${q.q}</h3>
+      <span id="attempts-pill" class="attempts-pill">Intentos restantes: ${m.attemptsLeft}</span>
+      <h3>${q.q}</h3>
       <div class="options-grid">
-        ${q.opts.map(o => `<button class="opt-btn" onclick="checkM5Answer('${o}', '${q.ans}', this)">${o}</button>`).join('')}
+        ${q.opts.map(o => `<button class="opt-btn" onclick="handleAnswer(5, '${o}' === '${q.ans}', this, renderModule5)">${o}</button>`).join('')}
       </div>
     </div>
   `;
 }
 
-window.checkM5Answer = function(choice, ans, btn) {
-  if (choice === ans) {
-    btn.classList.add('correct');
-    addPoints(20);
-    m5Idx++;
-    setTimeout(renderModule5, 1000);
-  } else {
-    btn.classList.add('wrong');
-    resetStreak();
-    showToast('¡Casi! Intenta otra opción.');
+/* =========================================================
+   MÓDULO 6: RANKING
+   ========================================================= */
+function getRanking() {
+  try {
+    return JSON.parse(localStorage.getItem('violin_ranking') || '[]');
+  } catch {
+    return [];
   }
-};
+}
+
+function saveRankingScore() {
+  const input = document.getElementById('student-name');
+  const name = (input?.value || '').trim();
+  if (!name) {
+    showToast('Escribe tu nombre primero');
+    return;
+  }
+  const list = getRanking();
+  list.push({ name, score: getTotalScore(), date: new Date().toLocaleDateString() });
+  list.sort((a, b) => b.score - a.score);
+  localStorage.setItem('violin_ranking', JSON.stringify(list.slice(0, 20)));
+  Confetti.burst(50);
+  showToast('¡Puntuación guardada en el Ranking! 🏆');
+  renderRanking();
+}
+
+function renderRanking() {
+  const list = getRanking();
+  const total = getTotalScore();
+  stage.innerHTML = `
+    <div class="stage-header">
+      <div>
+        <h2>🏆 Ranking de la Clase</h2>
+        <p>Tu puntuación total actual es de <strong>${total} puntos</strong>. ¡Guarda tu nombre!</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ranking-form">
+        <input id="student-name" class="ranking-input" type="text" placeholder="Escribe tu nombre..." maxlength="24" />
+        <button class="primary-btn" onclick="saveRankingScore()">Guardar mi puntaje</button>
+      </div>
+      ${list.length === 0 ? `<p style="color:var(--muted);">Aún no hay puntajes guardados. ¡Sé la primera!</p>` : `
+        <ul class="ranking-list">
+          ${list.map((item, i) => `
+            <li class="ranking-item">
+              <span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} ${item.name}</span>
+              <span class="badge" style="font-size:0.95rem;">${item.score} pts</span>
+            </li>
+          `).join('')}
+        </ul>
+      `}
+    </div>
+  `;
+}
 
 // Inicializar
+updateStatsUI();
 renderModule();
