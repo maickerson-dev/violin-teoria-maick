@@ -341,6 +341,15 @@ function renderModule2() {
 
   if (state.subTab === 'theory') {
     bodyHtml = `
+      <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <strong>⏱️ Velocidad:</strong>
+          <input type="range" min="40" max="130" value="${SoundEngine.getBpm()}" oninput="SoundEngine.setBpm(this.value); document.getElementById('bpm-val').textContent = this.value + ' BPM'" />
+          <span id="bpm-val" class="badge" style="margin:0;">${SoundEngine.getBpm()} BPM</span>
+        </div>
+        <button class="secondary-btn" onclick="SoundEngine.stopPulse(); showToast('Bucle detenido ⏹')">⏹ Detener / Pausa</button>
+      </div>
+
       <div class="figures-grid" style="margin-bottom:20px;">
         ${FIGURES.map(f => `
           <div class="figure-card" onclick="SoundEngine.playFigureWithPulse('${f.freq}', ${f.beatsNum}, ${f.sub}); showToast('${f.name}: ${f.beats}')">

@@ -2,6 +2,8 @@
 const SoundEngine = (() => {
   let ctx = null;
   let muted = false;
+  let bpm = 75;
+  let activeTimers = [];
 
   function getCtx() {
     if (!ctx) {
@@ -95,18 +97,31 @@ const SoundEngine = (() => {
     osc.stop(now + 0.06);
   }
 
+  function setBpm(val) {
+    bpm = Math.max(40, Math.min(140, Number(val) || 75));
+  }
+
+  function getBpm() {
+    return bpm;
+  }
+
+  function stopPulse() {
+    activeTimers.forEach(id => clearTimeout(id));
+    activeTimers = [];
+  }
+
   function playFigureWithPulse(freq, beats, subdivisions = 1) {
+    stopPulse();
     if (muted) return;
-    const beatMs = 520;
+    const beatMs = Math.round(60000 / bpm);
     const loops = 4;
 
     if (subdivisions > 1) {
-      // 4 pulsos, con 2 corcheas o 4 semicorcheas por pulso
       const subMs = beatMs / subdivisions;
       for (let b = 0; b < loops; b++) {
-        setTimeout(() => playClick(), b * beatMs);
+        activeTimers.push(setTimeout(() => playClick(), b * beatMs));
         for (let s = 0; s < subdivisions; s++) {
-          setTimeout(() => playNote(freq, (subMs / 1000) * 0.8, 'triangle'), b * beatMs + s * subMs);
+          activeTimers.push(setTimeout(() => playNote(freq, (subMs / 1000) * 0.8, 'triangle'), b * beatMs + s * subMs));
         }
       }
       return;
@@ -116,12 +131,12 @@ const SoundEngine = (() => {
     const clicks = Math.max(1, Math.round(beats));
     for (let l = 0; l < loops; l++) {
       const offset = l * oneLoopMs;
-      setTimeout(() => playNote(freq, (oneLoopMs / 1000) * 0.92, 'triangle'), offset);
+      activeTimers.push(setTimeout(() => playNote(freq, (oneLoopMs / 1000) * 0.92, 'triangle'), offset));
       for (let i = 0; i < clicks; i++) {
-        setTimeout(() => playClick(), offset + i * beatMs);
+        activeTimers.push(setTimeout(() => playClick(), offset + i * beatMs));
       }
     }
   }
 
-  return { playNote, playSuccess, playError, playScale, playFigureWithPulse, setMuted, isMuted };
+  return { playNote, playSuccess, playError, playScale, playFigureWithPulse, stopPulse, setBpm, getBpm, setMuted, isMuted };
 })();
